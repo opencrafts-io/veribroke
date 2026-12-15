@@ -36,3 +36,15 @@ def major_to_minor(amount: Decimal, currency: str) -> int:
     if minor != minor.to_integral_value():
         raise InvalidAmount(f"Too many decimal places for {currency}: {amount}")
     return int(minor)
+
+
+# Daraja (M-Pesa Kenya) rules: KES only, positive, whole shillings
+def to_daraja_amount(amount_minor: int, currency: str) -> int:
+    if currency != "KES":
+        raise UnsupportedCurrency(f"Daraja only supports KES, got {currency!r}")
+    major = minor_to_major(amount_minor, currency)
+    if major <= 0:
+        raise InvalidAmount("Amount must be positive")
+    if major != major.to_integral_value():
+        raise InvalidAmount("M-Pesa only supports whole shillings")
+    return int(major)

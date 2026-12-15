@@ -2,6 +2,7 @@ from django.db import transaction
 from django.utils import timezone
 from payments.models import SplitTransactions
 from payments.models import Transactions
+from payments.money import to_daraja_amount
 from payments.stkpush_mpesa.mpesa import MpesaHandler
 from payments.stkpush_mpesa.serializers import SplitTransactionSerializer
 from payments.stkpush_mpesa.serializers import StkPushSerializers
@@ -33,6 +34,7 @@ def make_mpesa_stk(body):
         trans.target_user_id = serializer.validated_data.get("target_user_id")
         trans.trans_amount = serializer.validated_data["trans_amount"]
         trans.trans_amount_minor = serializer.validated_data["trans_amount_minor"]
+        trans.currency = serializer.validated_data["currency"]
         trans.sender = serializer.validated_data["phone_number"]
         trans.trans_type = "MPESASTKPUSH"
         trans.service_name = serializer.validated_data["service_name"]
@@ -129,7 +131,10 @@ def make_mpesa_stk(body):
         mpesa_client = MpesaHandler()
 
         mpesa_payload = {
-            "amount": serializer.validated_data["trans_amount"],
+            "amount": to_daraja_amount(
+                serializer.validated_data["trans_amount_minor"],
+                serializer.validated_data["currency"],
+            ),
             "phone_number": serializer.validated_data["phone_number"],
             "account_reference": serializer.validated_data["request_id"],
         }
