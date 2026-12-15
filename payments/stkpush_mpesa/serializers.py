@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 import re
 
-from payments.money import MoneyError, major_to_minor
+from payments.money import MoneyError, major_to_minor, minor_to_major
 
 LEGACY_DEFAULT_CURRENCY = "KES"
 
@@ -23,9 +23,9 @@ class StkPushSerializers(serializers.Serializer):
     reply_to = serializers.CharField(required=True)
     phone_number = serializers.CharField(required=True)
     trans_amount = serializers.DecimalField(
-        max_digits=8, decimal_places=2, min_value=1, required=True
+        max_digits=8, decimal_places=2, min_value=1, required=False
     )
-    trans_amount_minor = serializers.IntegerField()
+    trans_amount_minor = serializers.IntegerField(required=False)
     currency = serializers.CharField(min_length=3, max_length=3, required=False)
 
     def validate_phone_number(self, value):
@@ -64,15 +64,21 @@ class StkPushSerializers(serializers.Serializer):
                     )
                 currency = attrs["currency"]
                 minor = attrs["trans_amount_minor"]
+                major = minor_to_major(
+                    attrs["trans_amount_minor"],
+                    currency,
+                )
             else:
                 # Legacy producers don't send a currency; shillings implies KES.
                 currency = attrs.get("currency", LEGACY_DEFAULT_CURRENCY)
-                minor = major_to_minor(attrs.pop("trans_amount"), currency)
+                major = attrs["trans_amount"]
+                minor = major_to_minor(major, currency)
 
         except MoneyError as exc:
             raise serializers.ValidationError({"trans_amount_minor": str(exc)})
 
         attrs["trans_amount_minor"] = minor
+        attrs["trans_amount"] = major
         attrs["currency"] = currency
         return attrs
 
