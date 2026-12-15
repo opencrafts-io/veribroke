@@ -28,7 +28,7 @@ class MpesaHandler:
 
     def __init__(self):
         self.now = datetime.now()
-        
+
         self.shortcode = settings.env("SAF_SHORTCODE")
         self.tillnumber = settings.env("SAF_TILL_NUMBER")
         self.consumer_key = settings.env("SAF_CONSUMER_KEY")
@@ -59,11 +59,11 @@ class MpesaHandler:
                 auth=HTTPBasicAuth(self.consumer_key, self.consumer_secret),
             )
 
-            token = res.json()['access_token']
+            token = res.json()["access_token"]
 
             self.headers = {
                 "Authorization": f"Bearer {token}",
-                "Content-Type": "application/json"
+                "Content-Type": "application/json",
             }
         except Exception:
             logger.exception(
@@ -82,20 +82,25 @@ class MpesaHandler:
         return base64.b64encode(password_bytes).decode("utf-8")
 
     def make_stk_push(self, payload):
-        amount = payload['amount']
-        phone_number = payload['phone_number']
+        amount = payload["amount"]
+        phone_number = payload["phone_number"]
+
+        if isinstance(amount, bool) or not isinstance(amount, int) or amount < 1:
+            raise ValueError(
+                f"amount must be a positive int of whole shillings, got {amount!r}"
+            )
 
         push_data = {
             "BusinessShortCode": self.shortcode,
             "Password": self.password,
             "Timestamp": self.timestamp,
             "TransactionType": "CustomerBuyGoodsOnline",
-            "Amount": math.ceil(float(amount)),
+            "Amount": amount,
             "PartyA": phone_number,
             "PartyB": self.tillnumber,
             "PhoneNumber": phone_number,
             "CallBackURL": self.my_callback_url,
-            "AccountReference": payload['account_reference'],
+            "AccountReference": payload["account_reference"],
             # TODO make this dynamic
             "TransactionDesc": "Client Deposit",
         }
@@ -109,9 +114,7 @@ class MpesaHandler:
         )
 
         response = requests.post(
-            self.stk_push_url,
-            json=push_data,
-            headers=self.headers
+            self.stk_push_url, json=push_data, headers=self.headers
         )
 
         response_data = response.json()
@@ -134,7 +137,7 @@ class MpesaHandler:
             "BusinessShortCode": self.shortcode,
             "Password": self.password,
             "Timestamp": self.timestamp,
-            "CheckoutRequestID": checkout_request_id
+            "CheckoutRequestID": checkout_request_id,
         }
 
         logger.info(
@@ -143,9 +146,7 @@ class MpesaHandler:
         )
 
         response = requests.post(
-            self.query_status_url,
-            json=query_data,
-            headers=self.headers
+            self.query_status_url, json=query_data, headers=self.headers
         )
 
         response_data = response.json()
@@ -160,30 +161,31 @@ class MpesaHandler:
         )
 
         return response.status_code, response_data
-    
+
     def send_to_user(self, is_pochi, amount, recipient, remarks, occasion):
         """
         Docstring for send_to_user
-        
+
         :param self: Description
         """
         command_id = "BusinessPayToPochi" if is_pochi else "BusinessPayment"
-        query_data = { 
-            "OriginatorConversationID": str(uuid4()), 
-            "InitiatorName": settings.env("SAF_USERNAME"), 
+        query_data = {
+            "OriginatorConversationID": str(uuid4()),
+            "InitiatorName": settings.env("SAF_USERNAME"),
             "SecurityCredential": self.generate_password(),
-            "CommandID": command_id, 
-            "Amount": math.ceil(float(amount)), 
-            "PartyA": self.shortcode, 
+            "CommandID": command_id,
+            "Amount": math.ceil(float(amount)),
+            "PartyA": self.shortcode,
             "PartyB": recipient,
-            "Remarks": remarks, 
-            "QueueTimeOutURL": "https://mydomain.com/path", 
+            "Remarks": remarks,
+            "QueueTimeOutURL": "https://mydomain.com/path",
             "ResultURL": settings.env("SAF_B2C_URL"),
-            "Occassion": occasion 
+            "Occassion": occasion,
         }
 
-        request_url = settings.env("SAF_POCHI_URL") if is_pochi\
-            else settings.env("SAF_B2C_URL")
+        request_url = (
+            settings.env("SAF_POCHI_URL") if is_pochi else settings.env("SAF_B2C_URL")
+        )
 
         logger.info(
             "sending b2c disbursement",
@@ -195,11 +197,7 @@ class MpesaHandler:
             },
         )
 
-        response = requests.post(
-            request_url,
-            json=query_data,
-            headers=self.headers
-        )
+        response = requests.post(request_url, json=query_data, headers=self.headers)
 
         response_data = response.json()
 
@@ -217,31 +215,31 @@ class MpesaHandler:
         return response.status_code, response_data
 
     def send_to_business(
-            self,
-            is_paybill,
-            amount,
-            recipient,
-            remarks,
-            requester,
-            account_reference=None,
-        ):
+        self,
+        is_paybill,
+        amount,
+        recipient,
+        remarks,
+        requester,
+        account_reference=None,
+    ):
         """
         Docstring for send_to_paybill
         """
         command_id = "BusinessPayBill" if is_paybill else "BusinessBuyGoods"
         query_data = {
             "Initiator": settings.env("SAF_USERNAME"),
-            "SecurityCredential":self.generate_password(),
+            "SecurityCredential": self.generate_password(),
             "CommandID": command_id,
             "SenderIdentifierType": "4",
-            "RecieverIdentifierType":"4",
+            "RecieverIdentifierType": "4",
             "Amount": math.ceil(float(amount)),
             "PartyA": self.shortcode,
             "PartyB": recipient,
             "AccountReference": account_reference,
             "Requester": requester,
             "Remarks": remarks,
-            "QueueTimeOutURL":"https://mydomain.com/path",
+            "QueueTimeOutURL": "https://mydomain.com/path",
             "ResultURL": settings.env("SAF_B2B_URL"),
         }
 
@@ -258,7 +256,7 @@ class MpesaHandler:
         response = requests.post(
             "https://sandbox.safaricom.co.ke/mpesa/b2b/v1/paymentrequest",
             json=query_data,
-            headers=self.headers
+            headers=self.headers,
         )
 
         response_data = response.json()
