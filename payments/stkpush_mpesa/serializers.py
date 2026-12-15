@@ -2,10 +2,16 @@ from rest_framework import serializers
 
 import re
 
+from payments.money import MoneyError, major_to_minor
+
+LEGACY_DEFAULT_CURRENCY = "KES"
+
+
 class StkPushSerializers(serializers.Serializer):
     """
     Serializer for Messages from Backend
     """
+
     request_id = serializers.CharField(required=True)
     # Not read anywhere in Veribroke's own processing -- purely a
     # caller-owned reference, historically the Verisafe user id but
@@ -17,11 +23,10 @@ class StkPushSerializers(serializers.Serializer):
     reply_to = serializers.CharField(required=True)
     phone_number = serializers.CharField(required=True)
     trans_amount = serializers.DecimalField(
-        max_digits=8,
-        decimal_places=2,
-        min_value=1,
-        required=True
+        max_digits=8, decimal_places=2, min_value=1, required=True
     )
+    trans_amount_minor = serializers.IntegerField()
+    currency = serializers.CharField(min_length=3, max_length=3, required=False)
 
     def validate_phone_number(self, value):
         """
@@ -40,13 +45,42 @@ class StkPushSerializers(serializers.Serializer):
             raise serializers.ValidationError("Invalid Phone Number")
         return f"254{match.group(1)}"
 
+    def validate(self, attrs):
+        has_major = "trans_amount" in attrs
+        has_minor = "trans_amount_minor" in attrs
+
+        # Upstream services must specify the transaction amount or the minor
+        # amount, but not both. trans_amount is deprecated; minor is preferred.
+        if has_major == has_minor:
+            raise serializers.ValidationError(
+                "Provide exactly one of trans_amount or trans_amount_minor"
+            )
+
+        try:
+            if has_minor:
+                if "currency" not in attrs:
+                    raise serializers.ValidationError(
+                        {"currency": "required with trans_amount_minor"}
+                    )
+                currency = attrs["currency"]
+                minor = attrs["trans_amount_minor"]
+            else:
+                # Legacy producers don't send a currency; shillings implies KES.
+                currency = attrs.get("currency", LEGACY_DEFAULT_CURRENCY)
+                minor = major_to_minor(attrs.pop("trans_amount"), currency)
+
+        except MoneyError as exc:
+            raise serializers.ValidationError({"trans_amount_minor": str(exc)})
+
+        attrs["trans_amount_minor"] = minor
+        attrs["currency"] = currency
+        return attrs
+
+
 class ExtrasSerializer(serializers.Serializer):
     type = serializers.CharField(max_length=50)
     amount = serializers.DecimalField(
-        max_digits=8,
-        decimal_places=2,
-        min_value=1,
-        required=True
+        max_digits=8, decimal_places=2, min_value=1, required=True
     )
     recipient = serializers.CharField(max_length=50)
     occassion = serializers.CharField(max_length=100)
