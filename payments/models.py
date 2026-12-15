@@ -6,9 +6,8 @@ class Transactions(models.Model):
     """
     Holds Transactions Information
     """
-    trans_types = (
-        ("MPESASTKPUSH", "MPESASTKPUSH"),
-    )
+
+    trans_types = (("MPESASTKPUSH", "MPESASTKPUSH"),)
 
     statuses = (
         ("pending", "pending"),
@@ -28,25 +27,23 @@ class Transactions(models.Model):
         null=True,
         blank=True,
     )
+    trans_amount_minor = models.PositiveBigIntegerField(
+        help_text="Amount in minor units (cents). 15000 = KES 150.00",
+        default=0,
+    )
+    currency = models.CharField(max_length=3, default="KES")
     trans_amount = models.DecimalField(
         max_digits=12,
         decimal_places=2,
         null=False,
     )
-    sender = models.CharField(
-        max_length=255,
-        null=False
-    )
+    sender = models.CharField(max_length=255, null=False)
     reference_id = models.CharField(
         max_length=350,
         unique=True,
         null=True,
     )
-    trans_code = models.CharField(
-        max_length=350,
-        unique=True,
-        null=True
-    )
+    trans_code = models.CharField(max_length=350, unique=True, null=True)
     status = models.CharField(
         max_length=9,
         choices=statuses,
@@ -81,9 +78,8 @@ class SplitTransactions(models.Model):
     """
     Holds Transactions Information
     """
-    originator_types = (
-        ("MPESASTKPUSH", "MPESASTKPUSH"),
-    )
+
+    originator_types = (("MPESASTKPUSH", "MPESASTKPUSH"),)
 
     statuses = (
         ("pending", "pending"),
