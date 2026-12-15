@@ -1,5 +1,8 @@
+from decimal import Decimal
 from django.db import models
 from uuid import uuid4
+
+from payments.money import minor_to_major
 
 
 class Transactions(models.Model):
@@ -72,6 +75,28 @@ class Transactions(models.Model):
     split = models.BooleanField(default=False)
     created = models.DateTimeField(auto_now_add=True, null=False)
     updated = models.DateTimeField(auto_now=True, null=False)
+
+    @property
+    def amount(self) -> Decimal:
+        """The amount property."""
+        return minor_to_major(self.trans_amount_minor, self.currency)
+
+    def save(
+        self,
+        *args,
+        force_insert=False,
+        force_update=False,
+        using=None,
+        update_fields=None
+    ):
+        self.trans_amount = minor_to_major(self.trans_amount_minor, self.currency)
+        return super().save(
+            *args,
+            force_insert=force_insert,
+            force_update=force_update,
+            using=using,
+            update_fields=update_fields
+        )
 
 
 class SplitTransactions(models.Model):
